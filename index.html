@@ -27,8 +27,16 @@ textarea{font-size:14px;resize:vertical}
 .types .th{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500}
 .types .th span{display:flex;gap:6px}
 .types .th button{min-height:30px;padding:2px 10px;font-size:12px;font-weight:500;background:#eef2f6}
-#types{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px 12px;margin-top:8px}
-#types label{display:flex;gap:6px;align-items:center;margin:0;font-weight:400}
+#types{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.grp{border-top:1px solid var(--line);padding-top:4px}
+.gh{display:flex;align-items:center;gap:8px}
+.gh label{display:flex;gap:6px;align-items:center;margin:0;font-weight:600;font-size:14px}
+.gh .cnt{font-size:12px;color:var(--mute)}
+.gh .tg{margin-left:auto;min-height:30px;padding:2px 10px;font-size:12px;font-weight:500;background:#eef2f6}
+.subs{display:none;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px 12px;padding:6px 0 8px 24px}
+.grp.open .subs{display:grid}
+.subs label{display:flex;gap:6px;align-items:center;margin:0;font-weight:400;font-size:14px}
+#tsum{font-size:13px;margin:6px 0 0}
 button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:12px 16px;cursor:pointer;min-height:44px}
 .go{background:var(--pri);color:#fff;width:100%;font-size:17px}.go:disabled{opacity:.5;cursor:wait}
 .dl{background:var(--acc);color:#16202c}
@@ -53,7 +61,7 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:500;font-size:14px;pa
 </style>
 </head>
 <body>
-<header><h1>📞 TM 영업 DB 뽑기</h1><p>지역을 입력하면 저녁·새벽 영업 매장(치킨·대형 프랜차이즈 제외)의 상호·연락처·주소를 모아 엑셀로 드립니다.</p></header>
+<header><h1>📞 TM 영업 DB 뽑기</h1><p>지역과 업종을 고르면 매장(치킨·대형 프랜차이즈 제외)의 상호·연락처·주소를 모아 엑셀로 드립니다.</p></header>
 <main>
 <section>
   <div class="card">
@@ -65,10 +73,10 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:500;font-size:14px;pa
     <div class="types">
       <div class="th">업종 선택 <span><button type="button" class="ghost" id="tall">전체</button><button type="button" class="ghost" id="tnone">해제</button></span></div>
       <div id="types"></div>
-      <p class="hint">체크한 업종만 검색합니다. 체크 안 한 업종(예: 이자카야·혼술바)은 결과에서도 빠집니다. 편의점은 항상 제외됩니다.</p>
+      <p id="tsum"></p>
+      <p class="hint">대분류를 체크하면 세부 업종이 전부 선택되고, '세부 ▾'를 누르면 하나씩 고를 수 있습니다. 체크 안 한 업종은 결과에서도 빠집니다. 치킨·편의점은 항상 제외됩니다.</p>
     </div>
     <div class="checks">
-      <label><input type="checkbox" id="night" checked>야간 업종만</label>
       <label><input type="checkbox" id="chicken" checked>치킨집 제외</label>
       <label><input type="checkbox" id="fran" checked>대형 프랜차이즈 제외</label>
       <label><input type="checkbox" id="phone" checked>전화번호 있는 곳만</label>
@@ -83,7 +91,8 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:500;font-size:14px;pa
   <h2>⚙️ 설정</h2>
   <label for="key">카카오 REST API 키</label>
   <input id="key" type="password" autocomplete="off" placeholder="처음 한 번만 입력">
-  <p class="hint">이 브라우저에만 저장됩니다. 발급: developers.kakao.com → 내 애플리케이션 → 앱 키 → REST API 키, 그리고 [카카오맵] 사용 설정 ON.</p>
+  <p class="hint" id="keyst"></p>
+  <p class="hint">키는 입력하는 즉시 이 브라우저에 자동 저장됩니다. 발급: developers.kakao.com → 내 애플리케이션 → 앱 키 → REST API 키, 그리고 [카카오맵] 사용 설정 ON.</p>
   <label for="cols">엑셀 열 구성 (구글시트 1행 순서대로, 한 줄에 하나)</label>
   <textarea id="cols" rows="12"></textarea>
   <p class="hint" id="colhint"></p>
@@ -100,20 +109,90 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// 업종: 검색 키워드(kw), 체크 해제 시 결과에서 빼는 기준(cat: 카카오 업종명, name: 상호명)
-const TYPES = [
-  { id: 'pub', label: '술집·호프', kw: ['술집','호프','요리주점'], on: true },
-  { id: 'pocha', label: '포장마차', kw: ['포장마차'], cat: ['포장마차'], name: ['포차'], on: true },
-  { id: 'izakaya', label: '이자카야', kw: ['이자카야'], cat: ['일본식주점'], name: ['이자카야','이자까야','야키토리','오사카'], on: false },
-  { id: 'honsul', label: '혼술바', kw: ['혼술바'], name: ['혼술'], on: false },
-  { id: 'wine', label: '와인바', kw: ['와인바'], cat: ['와인'], on: true },
-  { id: 'cocktail', label: '칵테일바', kw: ['칵테일바'], cat: ['칵테일'], on: true },
-  { id: 'gopchang', label: '곱창·막창', kw: ['곱창','막창'], cat: ['곱창','막창'], on: true },
-  { id: 'jokbal', label: '족발·보쌈', kw: ['족발','보쌈'], cat: ['족발','보쌈'], on: true },
-  { id: 'haejang', label: '해장국·감자탕', kw: ['해장국','감자탕'], cat: ['해장국','감자탕'], on: true },
-  { id: 'hoe', label: '횟집', kw: ['횟집'], cat: ['회'], on: true },
-  { id: 'karaoke', label: '노래방', kw: ['노래방'], cat: ['노래방','노래연습장'], on: true }
+// 업종 목록. kw: 카카오에서 검색할 단어, cat: 카카오 업종명에 들어 있으면 이 업종으로 봄('='로 시작하면 정확히 일치), name: 상호명에 들어 있으면 이 업종으로 봄
+const S = (id, label, kw, cat, name, on) => ({ id, label, kw, cat: cat || [], name: name || [], on: !!on });
+const GROUPS = [
+  { id: 'g_bar', label: '술집', subs: [
+    S('pub', '호프·요리주점', ['술집','호프','요리주점'], ['호프','요리주점'], [], 1),
+    S('pocha', '포장마차', ['포장마차'], ['포장마차'], ['포차'], 1),
+    S('wine', '와인바', ['와인바'], ['와인'], [], 1),
+    S('cocktail', '칵테일바', ['칵테일바'], ['칵테일'], [], 1),
+    S('oden', '오뎅바', ['오뎅바'], ['오뎅'], [], 1),
+    S('izakaya', '이자카야', ['이자카야'], ['일본식주점'], ['이자카야','이자까야','야키토리','오사카'], 0),
+    S('honsul', '혼술바', ['혼술바'], [], ['혼술'], 0),
+    S('karaoke', '노래방', ['노래방'], ['노래방','노래연습장'], [], 1)
+  ]},
+  { id: 'g_kor', label: '한식', subs: [
+    S('k_meat', '고기구이', ['삼겹살','갈비','고깃집','닭갈비','오리고기'], ['육류','=고기','삼겹살','갈비','닭갈비','오리'], []),
+    S('gopchang', '곱창·막창', ['곱창','막창'], ['곱창','막창'], [], 1),
+    S('jokbal', '족발·보쌈', ['족발','보쌈'], ['족발','보쌈'], [], 1),
+    S('k_gukbap', '국밥·순대', ['국밥','순대국'], ['국밥','순대'], []),
+    S('haejang', '해장국', ['해장국'], ['해장국'], [], 1),
+    S('k_gamja', '감자탕', ['감자탕'], ['감자탕'], [], 1),
+    S('k_seol', '설렁탕·곰탕', ['설렁탕','곰탕'], ['설렁탕','곰탕'], []),
+    S('k_samgye', '삼계탕', ['삼계탕'], ['삼계탕'], []),
+    S('k_jjigae', '찌개·전골', ['찌개','전골'], ['찌개','전골'], []),
+    S('k_noodle', '국수·칼국수', ['칼국수','국수','수제비'], ['국수','칼국수','수제비'], []),
+    S('k_naeng', '냉면', ['냉면'], ['냉면'], []),
+    S('k_baek', '백반·한정식', ['백반','한정식','가정식'], ['한정식','백반','한식뷔페'], []),
+    S('k_ssam', '쌈밥', ['쌈밥'], ['쌈밥'], []),
+    S('k_tofu', '두부요리', ['두부요리'], ['두부'], []),
+    S('k_juk', '죽', ['죽전문점'], ['=죽'], []),
+    S('k_chueo', '추어탕', ['추어탕'], ['추어탕'], [])
+  ]},
+  { id: 'g_sea', label: '해산물', subs: [
+    S('hoe', '횟집', ['횟집','회센터'], ['=회'], ['횟집'], 1),
+    S('s_clam', '조개구이', ['조개구이'], ['조개'], []),
+    S('s_eel', '장어', ['장어'], ['장어'], []),
+    S('s_crab', '대게·게', ['대게','킹크랩','게장'], ['=게','대게','킹크랩','게장'], []),
+    S('s_agu', '아귀찜·해물찜', ['아귀찜','해물찜'], ['아귀','해물찜'], []),
+    S('s_haemul', '해물탕', ['해물탕'], ['해물탕'], [])
+  ]},
+  { id: 'g_chn', label: '중식', subs: [
+    S('c_chinese', '중국집', ['중국집','중식당'], ['중국요리'], []),
+    S('c_yang', '양꼬치', ['양꼬치'], ['양꼬치'], []),
+    S('c_mala', '마라탕', ['마라탕'], ['마라'], []),
+    S('c_dimsum', '딤섬', ['딤섬'], ['딤섬'], [])
+  ]},
+  { id: 'g_jpn', label: '일식', subs: [
+    S('j_sushi', '초밥·롤', ['초밥'], ['초밥'], []),
+    S('j_katsu', '돈까스·우동', ['돈까스','우동'], ['돈까스','우동'], []),
+    S('j_ramen', '라멘', ['라멘'], ['라면','라멘'], []),
+    S('j_tuna', '참치회', ['참치회'], ['참치'], []),
+    S('j_jpn', '일식집', ['일식집'], ['일식집'], [])
+  ]},
+  { id: 'g_west', label: '양식', subs: [
+    S('w_italian', '이탈리안·파스타', ['파스타','이탈리안'], ['이탈리안','파스타'], []),
+    S('w_pizza', '피자', ['피자'], ['피자'], []),
+    S('w_steak', '스테이크', ['스테이크'], ['스테이크'], []),
+    S('w_burger', '수제버거', ['수제버거'], ['햄버거'], []),
+    S('w_mexican', '멕시칸', ['멕시칸','타코'], ['멕시칸','멕시코'], [])
+  ]},
+  { id: 'g_asia', label: '아시아음식', subs: [
+    S('a_viet', '베트남', ['쌀국수','베트남음식'], ['베트남'], []),
+    S('a_thai', '태국', ['태국음식'], ['태국'], []),
+    S('a_india', '인도', ['인도음식','커리'], ['인도'], [])
+  ]},
+  { id: 'g_snack', label: '분식', subs: [
+    S('b_tteok', '떡볶이', ['떡볶이'], ['떡볶이'], []),
+    S('b_gimbap', '김밥', ['김밥'], ['김밥'], []),
+    S('b_mandu', '만두', ['만두'], ['만두'], []),
+    S('b_snack', '분식(일반)', ['분식'], ['분식'], [])
+  ]},
+  { id: 'g_etc', label: '기타', subs: [
+    S('e_shabu', '샤브샤브', ['샤브샤브'], ['샤브샤브'], []),
+    S('e_buffet', '뷔페', ['뷔페'], ['뷔페'], []),
+    S('e_dosirak', '도시락', ['도시락'], ['도시락'], []),
+    S('e_fast', '패스트푸드', ['패스트푸드'], ['패스트푸드'], []),
+    S('e_cafe', '카페', ['카페'], ['카페','커피'], []),
+    S('e_bakery', '베이커리·디저트', ['베이커리','디저트'], ['제과','베이커리','디저트','아이스크림','도넛'], [])
+  ]}
 ];
+const TYPES = GROUPS.flatMap(g => g.subs);
+// 결과가 어떤 업종에 해당하는지
+function matchType(t, catTokens, name) {
+  return t.cat.some(w => w[0] === '=' ? catTokens.includes(w.slice(1)) : catTokens.some(c => c.includes(w))) || t.name.some(w => name.includes(w));
+}
 const CONV = { cat: ['편의점'], name: ['편의점','GS25','지에스25','CU ','씨유','세븐일레븐','이마트24','미니스톱','패밀리마트','emart24'] };
 const D = {
   cols: ['No','수집일','지역','상호명','업종','전화번호','도로명주소','지번주소','네이버지도','카카오맵','통화일','통화결과','담당자','관심도','다음연락일','메모'],
@@ -123,7 +202,6 @@ const D = {
     'bhc','BBQ','비비큐','교촌','굽네','네네','처갓집','페리카나','멕시카나','호식이','푸라닭','지코바','60계','또래오래','맘스터치','KFC','부어치킨','썬더치킨',
     '맥도날드','버거킹','롯데리아','스타벅스','이디야','투썸','메가커피','컴포즈','GS25','세븐일레븐','이마트24','도미노','피자헛','파파존스','미스터피자']
 };
-const NIGHT = ['술집','주점','호프','포장마차','이자카야','바','와인','칵테일','맥주','곱창','막창','족발','보쌈','해장국','감자탕','회','노래방','포차','24시'];
 const CHICKEN = ['치킨','통닭','닭강정','후라이드','프라이드'];
 const RESULTS = ['미통화','부재','통화완료','관심','재통화','거절','계약','결번'];
 const SYN = {
@@ -143,8 +221,11 @@ function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e)
 function fill(s) {
   s = s || {};
   $('key').value = s.key || ''; $('cols').value = (s.cols || D.cols).join('\n');
-  const on = s.types || TYPES.filter(t => t.on).map(t => t.id);
-  $('types').innerHTML = TYPES.map(t => `<label><input type="checkbox" value="${t.id}"${on.includes(t.id) ? ' checked' : ''}>${t.label}</label>`).join('');
+  const on = s.types ? s.types.slice() : TYPES.filter(t => t.on).map(t => t.id);
+  if (s.types && !s.tv && on.includes('haejang')) on.push('k_gamja'); // 예전 '해장국·감자탕' 선택 유지
+  $('types').innerHTML = GROUPS.map(g => `<div class="grp" data-g="${g.id}"><div class="gh"><label><input type="checkbox" class="gc">${g.label}</label><span class="cnt"></span><button type="button" class="tg">세부 ▾</button></div>
+    <div class="subs">${g.subs.map(t => `<label><input type="checkbox" class="sc" value="${t.id}"${on.includes(t.id) ? ' checked' : ''}>${t.label}</label>`).join('')}</div></div>`).join('');
+  syncTypes();
   $('frs').value = (s.frs || D.frs).join('\n');
   colHint();
 }
@@ -189,12 +270,27 @@ function reason(d, o) {
   if (o.chicken && CHICKEN.some(w => name.includes(w) || cat.includes(w))) return '치킨';
   if (o.fran) for (const b of o.frs) if (b && low.includes(norm(b))) return `프랜차이즈(${b})`;
   if (CONV.cat.some(w => cat.includes(w)) || CONV.name.some(w => (name + ' ').includes(w))) return '편의점';
-  for (const t of o.off) if ((t.cat || []).some(w => cat.includes(w)) || (t.name || []).some(w => name.includes(w))) return `선택 안 한 업종(${t.label})`;
-  if (o.night && !NIGHT.some(w => cat.includes(w))) return '야간 업종 아님';
+  const toks = cat.split(/\s*>\s*|,/).map(x => x.trim()).filter(Boolean);
+  const hitOn = o.on.some(t => matchType(t, toks, name));
+  if (!hitOn) {
+    const off = o.off.find(t => matchType(t, toks, name));
+    if (off) return `선택 안 한 업종(${off.label})`;
+    if (!cat.startsWith('음식점')) return '음식점 아님';
+  }
   return null;
 }
 
-const checkedTypes = () => [...document.querySelectorAll('#types input:checked')].map(i => i.value);
+const checkedTypes = () => [...document.querySelectorAll('#types .sc:checked')].map(i => i.value);
+// 대분류 체크 상태·개수·요약 맞추기
+function syncTypes() {
+  document.querySelectorAll('#types .grp').forEach(g => {
+    const subs = [...g.querySelectorAll('.sc')], n = subs.filter(i => i.checked).length, gc = g.querySelector('.gc');
+    gc.checked = n === subs.length; gc.indeterminate = n > 0 && n < subs.length;
+    g.querySelector('.cnt').textContent = `${n}/${subs.length}`;
+  });
+  const sel = checkedTypes(), kws = new Set(TYPES.filter(t => sel.includes(t.id)).flatMap(t => t.kw));
+  $('tsum').innerHTML = `선택 <b>${sel.length}</b>개 업종 · 검색어 ${kws.size}개` + (kws.size > 30 ? ' <span style="color:var(--bad)">(많이 고를수록 오래 걸립니다)</span>' : '');
+}
 let R = null, pick = new Set();
 
 async function run() {
@@ -202,10 +298,10 @@ async function run() {
   msg.className = '';
   if (!$('key').value.trim()) { msg.className = 'err'; msg.textContent = '오른쪽 설정에 카카오 REST API 키를 먼저 넣어 주세요.'; $('key').focus(); return; }
   if (!region) { msg.className = 'err'; msg.textContent = '타겟 지역을 입력해 주세요.'; $('region').focus(); return; }
-  const o = { night: $('night').checked, chicken: $('chicken').checked, fran: $('fran').checked, phone: $('phone').checked, frs: lines('frs') };
+  const o = { chicken: $('chicken').checked, fran: $('fran').checked, phone: $('phone').checked, frs: lines('frs') };
   const sel = checkedTypes();
   if (!sel.length) { msg.className = 'err'; msg.textContent = '업종을 하나 이상 선택해 주세요.'; return; }
-  o.off = TYPES.filter(t => !sel.includes(t.id));
+  o.on = TYPES.filter(t => sel.includes(t.id)); o.off = TYPES.filter(t => !sel.includes(t.id));
   const kws = [...new Set(TYPES.filter(t => sel.includes(t.id)).flatMap(t => t.kw))];
   $('go').disabled = true; bar.style.display = 'block'; fillBar.style.width = '0';
   try {
@@ -288,13 +384,37 @@ async function excel() {
 }
 
 fill(load('tmdb'));
+// 카카오 키: 설정과 따로, 입력 즉시 자동 저장
+function keyStatus() {
+  const k = $('key').value.trim();
+  $('keyst').innerHTML = k ? '✅ 키 저장됨 — 다음부터는 입력 안 해도 됩니다' : '⚠️ 키를 한 번 입력하면 자동 저장됩니다';
+}
+function saveKey() { const k = $('key').value.trim(); store('tmdb_key', k || undefined); keyStatus(); }
+{
+  const m = location.hash.match(/(?:^#|&)key=([^&]+)/);
+  if (m) { $('key').value = decodeURIComponent(m[1]); saveKey(); history.replaceState(null, '', location.pathname + location.search); }
+  else $('key').value = load('tmdb_key') || $('key').value;
+  if ($('key').value && !load('tmdb_key')) saveKey();
+  keyStatus();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+$('key').addEventListener('input', saveKey);
+$('key').addEventListener('change', saveKey);
 $('cols').addEventListener('input', colHint);
 $('go').onclick = run;
-$('tall').onclick = () => document.querySelectorAll('#types input').forEach(i => i.checked = true);
-$('tnone').onclick = () => document.querySelectorAll('#types input').forEach(i => i.checked = false);
+$('tall').onclick = () => { document.querySelectorAll('#types .sc').forEach(i => i.checked = true); syncTypes(); };
+$('tnone').onclick = () => { document.querySelectorAll('#types .sc').forEach(i => i.checked = false); syncTypes(); };
+$('types').addEventListener('change', e => {
+  if (e.target.classList.contains('gc')) e.target.closest('.grp').querySelectorAll('.sc').forEach(i => i.checked = e.target.checked);
+  syncTypes();
+});
+$('types').addEventListener('click', e => {
+  if (!e.target.classList.contains('tg')) return;
+  const g = e.target.closest('.grp'); g.classList.toggle('open'); e.target.textContent = g.classList.contains('open') ? '세부 ▴' : '세부 ▾';
+});
 $('region').addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
-$('save').onclick = () => { store('tmdb', { key: $('key').value.trim(), cols: lines('cols'), types: checkedTypes(), frs: lines('frs') }); $('saved').textContent = '저장했습니다. 다음에 열 때 그대로 불러옵니다.'; };
-$('reset').onclick = () => { const k = $('key').value; fill({ key: k }); $('saved').textContent = '열·업종·프랜차이즈를 기본값으로 되돌렸습니다. (저장을 눌러야 유지됩니다)'; };
+$('save').onclick = () => { store('tmdb', { key: $('key').value.trim(), cols: lines('cols'), types: checkedTypes(), tv: 2, frs: lines('frs') }); $('saved').textContent = '저장했습니다. 다음에 열 때 그대로 불러옵니다.'; };
+$('reset').onclick = () => { const k = $('key').value; fill({ key: k }); keyStatus(); $('saved').textContent = '열·업종·프랜차이즈를 기본값으로 되돌렸습니다. (저장을 눌러야 유지됩니다)'; };
 }
 </script>
 </body>
