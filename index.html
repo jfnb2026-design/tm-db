@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TM 영업 DB 뽑기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#16202c;--mute:#5d6b7a;--line:#dfe4ea;--pri:#1f4e78;--acc:#ffcd00;--bad:#c0392b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif}
+header{background:var(--pri);color:#fff;padding:22px max(5vw,16px)}
+header h1{margin:0;font-size:26px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:1240px;margin:0 auto;padding:20px max(3vw,12px) 60px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+h2{font-size:17px;margin:0 0 12px}
+label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
+input[type=text],input[type=password],select,textarea{width:100%;font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:#fff}
+textarea{font-size:14px;resize:vertical}
+.row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0}
+.checks label{display:flex;gap:6px;align-items:center;margin:0;font-weight:400}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:12px 16px;cursor:pointer;min-height:44px}
+.go{background:var(--pri);color:#fff;width:100%;font-size:17px}.go:disabled{opacity:.5;cursor:wait}
+.dl{background:var(--acc);color:#16202c}
+.ghost{background:#eef2f6;color:var(--ink);font-weight:500}
+button:focus-visible,input:focus-visible{outline:3px solid #7fb2e5;outline-offset:1px}
+.bar{height:8px;background:#e6ebf0;border-radius:9px;overflow:hidden;margin-top:12px;display:none}.bar i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+#msg{font-size:14px;color:var(--mute);margin-top:6px;min-height:1.5em}#msg.err{color:var(--bad);font-weight:500}
+.sum{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.sum b{font-size:22px}
+.scroll{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{position:sticky;top:0;background:#eef2f6;text-align:left;padding:8px;white-space:nowrap}
+td{border-top:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td.ph{white-space:nowrap}a{color:#0b62c4}
+.tag{display:inline-block;font-size:12px;background:#eef2f6;border-radius:5px;padding:1px 6px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+details{margin-top:10px}summary{cursor:pointer;font-weight:500;font-size:14px;padding:6px 0}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+#cats{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+#cats button{min-height:32px;padding:4px 10px;font-size:13px;font-weight:500;background:#eef2f6}
+#cats button.on{background:var(--pri);color:#fff}
+</style>
+</head>
+<body>
+<header><h1>📞 TM 영업 DB 뽑기</h1><p>지역을 입력하면 저녁·새벽 영업 매장(치킨·대형 프랜차이즈 제외)의 상호·연락처·주소를 모아 엑셀로 드립니다.</p></header>
+<main>
+<section>
+  <div class="card">
+    <div class="row">
+      <div><label for="region">타겟 지역</label><input id="region" type="text" placeholder="예: 강남역 / 부산 서면 / 수원 인계동"></div>
+      <div><label for="radius">반경</label><select id="radius"><option value="500">500m</option><option value="1000" selected>1km</option><option value="1500">1.5km</option><option value="2000">2km</option><option value="3000">3km</option><option value="5000">5km</option></select></div>
+      <div><label for="grid">수집 강도</label><select id="grid"><option value="1">빠르게</option><option value="2" selected>보통</option><option value="3">많이</option><option value="4">최대</option></select></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="night" checked>야간 업종만</label>
+      <label><input type="checkbox" id="chicken" checked>치킨집 제외</label>
+      <label><input type="checkbox" id="fran" checked>대형 프랜차이즈 제외</label>
+      <label><input type="checkbox" id="branch" checked>'OO점' 지점명 제외</label>
+      <label><input type="checkbox" id="phone" checked>전화번호 있는 곳만</label>
+    </div>
+    <button class="go" id="go">🔎 DB 뽑기</button>
+    <div class="bar" id="bar"><i></i></div>
+    <div id="msg"></div>
+  </div>
+  <div class="card" style="margin-top:18px" id="out"><div class="empty">지역을 입력하고 <b>DB 뽑기</b>를 누르면 여기에 리스트가 나옵니다.</div></div>
+</section>
+<aside class="card">
+  <h2>⚙️ 설정</h2>
+  <label for="key">카카오 REST API 키</label>
+  <input id="key" type="password" autocomplete="off" placeholder="처음 한 번만 입력">
+  <p class="hint">이 브라우저에만 저장됩니다. 발급: developers.kakao.com → 내 애플리케이션 → 앱 키 → REST API 키, 그리고 [카카오맵] 사용 설정 ON.</p>
+  <label for="cols">엑셀 열 구성 (구글시트 1행 순서대로, 한 줄에 하나)</label>
+  <textarea id="cols" rows="12"></textarea>
+  <p class="hint" id="colhint"></p>
+  <details><summary>검색 업종 키워드</summary><textarea id="kws" rows="10"></textarea></details>
+  <details><summary>제외할 프랜차이즈</summary><textarea id="frs" rows="10"></textarea></details>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="ghost" id="save" style="flex:1">설정 저장</button><button class="ghost" id="reset">기본값</button></div>
+  <p class="hint" id="saved"></p>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const D = {
+  kws: ['술집','호프','포장마차','이자카야','요리주점','와인바','칵테일바','곱창','막창','족발','보쌈','해장국','감자탕','횟집','노래방'],
+  cols: ['No','수집일','지역','상호명','업종','전화번호','도로명주소','지번주소','네이버지도','카카오맵','통화일','통화결과','담당자','관심도','다음연락일','메모'],
+  frs: ['역전할머니맥주','역전할머니','한신포차','투다리','봉구비어','생활맥주','인생술집','크라운호프','용용선생','이자카야하루','청년다방','맥주창고','펀비어킹','가르텐','포차천국','달빛포차','전주가맥','노랑통닭','금별맥주','칠성포차',
+    '새마을식당','백종원','한신우동','역전우동','명륜진사갈비','하남돼지집','육쌈냉면','생고기제작소','곱창이야기','황소곱창','곱이곱이','가장맛있는족발','원할머니보쌈','장충동왕족발','족발야시장','오향족발','미쓰족발','놀부','신의주찹쌀순대','청진동해장국','양평해장국','이바돔','조마루','뼈대있는집','등촌샤브','김가네','김밥천국','홍콩반점','빽다방',
+    '코인노래','수노래방','럭셔리수','세븐스타','락휴',
+    'bhc','BBQ','비비큐','교촌','굽네','네네','처갓집','페리카나','멕시카나','호식이','푸라닭','지코바','60계','또래오래','맘스터치','KFC','부어치킨','썬더치킨',
+    '맥도날드','버거킹','롯데리아','스타벅스','이디야','투썸','메가커피','컴포즈','GS25','세븐일레븐','이마트24','도미노','피자헛','파파존스','미스터피자']
+};
+const NIGHT = ['술집','주점','호프','포장마차','이자카야','바','와인','칵테일','맥주','곱창','막창','족발','보쌈','해장국','감자탕','회','노래방','포차','24시'];
+const CHICKEN = ['치킨','통닭','닭강정','후라이드','프라이드'];
+const RESULTS = ['미통화','부재','통화완료','관심','재통화','거절','계약','결번'];
+const SYN = {
+  no:['no','번호','순번','#'], collected:['수집일','등록일','db일자','입력일'], region:['지역','타겟지역','구역','검색지역'],
+  keyword:['검색어','키워드','검색키워드'], name:['상호명','상호','매장명','업체명','가게명','업소명','매장'],
+  category:['업종','카테고리','분류','업태'], phone:['전화번호','연락처','전화','매장번호','대표번호'],
+  road:['도로명주소','주소','매장주소','소재지'], jibun:['지번주소','지번'],
+  naver:['네이버지도','네이버','네이버플레이스','플레이스','네이버링크'], kakao:['카카오맵','카카오','카카오링크','링크','url'], distance:['거리','거리(m)']
+};
+const norm = s => s.toLowerCase().replace(/\s/g, '');
+const fieldOf = col => { const c = norm(col); for (const [f, ns] of Object.entries(SYN)) if (ns.some(n => norm(n) === c)) return f; return null; };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+
+function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+
+function fill(s) {
+  s = s || {};
+  $('key').value = s.key || ''; $('cols').value = (s.cols || D.cols).join('\n');
+  $('kws').value = (s.kws || D.kws).join('\n'); $('frs').value = (s.frs || D.frs).join('\n');
+  colHint();
+}
+function colHint() { const f = lines('cols').filter(fieldOf); $('colhint').textContent = '자동으로 채워지는 열: ' + (f.join(', ') || '없음'); }
+
+async function kakao(path, params) {
+  const key = $('key').value.trim();
+  const url = 'https://dapi.kakao.com/v2/local/' + path + '?' + new URLSearchParams(params);
+  for (let i = 0; i < 4; i++) {
+    let r;
+    try { r = await fetch(url, { headers: { Authorization: 'KakaoAK ' + key } }); }
+    catch (e) { throw new Error('카카오 서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요.'); }
+    if (r.ok) return r.json();
+    if (r.status === 401 || r.status === 403) throw new Error('카카오 REST API 키가 틀렸거나, 카카오 개발자 사이트에서 [카카오맵] 사용 설정이 꺼져 있습니다. (' + r.status + ')');
+    if (r.status === 429 || r.status >= 500) { await sleep(1500 * (i + 1)); continue; }
+    throw new Error('카카오 API 오류 ' + r.status);
+  }
+  throw new Error('카카오 API가 응답하지 않습니다. 잠시 후 다시 시도하세요.');
+}
+
+async function locate(q) {
+  let d = await kakao('search/address.json', { query: q, size: 1 });
+  if (d.documents.length) return { x: +d.documents[0].x, y: +d.documents[0].y, name: d.documents[0].address_name };
+  d = await kakao('search/keyword.json', { query: q, size: 1 });
+  if (d.documents.length) return { x: +d.documents[0].x, y: +d.documents[0].y, name: d.documents[0].place_name };
+  throw new Error(`'${q}' 위치를 찾지 못했습니다. 동 이름이나 역 이름으로 다시 입력해 보세요.`);
+}
+
+function cells(x, y, r, g) {
+  const dlat = r / 111000, dlng = r / (111000 * Math.cos(y * Math.PI / 180));
+  const sx = 2 * dlng / g, sy = 2 * dlat / g, out = [];
+  for (let i = 0; i < g; i++) for (let j = 0; j < g; j++) {
+    const x1 = x - dlng + i * sx, y1 = y - dlat + j * sy;
+    out.push([x1, y1, x1 + sx, y1 + sy].map(v => v.toFixed(6)).join(','));
+  }
+  return out;
+}
+
+function reason(d, o) {
+  const name = d.place_name || '', cat = d.category_name || '', low = norm(name);
+  if (o.phone && !d.phone) return '전화번호 없음';
+  if (o.chicken && CHICKEN.some(w => name.includes(w) || cat.includes(w))) return '치킨';
+  if (o.fran) for (const b of o.frs) if (b && low.includes(norm(b))) return `프랜차이즈(${b})`;
+  if (o.branch && name.trim().includes(' ') && /\S+(점|본점|호점)$/.test(name.trim())) return '지점명 포함(체인 의심)';
+  if (o.night && !NIGHT.some(w => cat.includes(w))) return '야간 업종 아님';
+  return null;
+}
+
+let R = null, pick = new Set();
+
+async function run() {
+  const region = $('region').value.trim(), msg = $('msg'), bar = $('bar'), fillBar = bar.firstElementChild;
+  msg.className = '';
+  if (!$('key').value.trim()) { msg.className = 'err'; msg.textContent = '오른쪽 설정에 카카오 REST API 키를 먼저 넣어 주세요.'; $('key').focus(); return; }
+  if (!region) { msg.className = 'err'; msg.textContent = '타겟 지역을 입력해 주세요.'; $('region').focus(); return; }
+  const o = { night: $('night').checked, chicken: $('chicken').checked, fran: $('fran').checked, branch: $('branch').checked, phone: $('phone').checked, frs: lines('frs') };
+  const kws = lines('kws');
+  $('go').disabled = true; bar.style.display = 'block'; fillBar.style.width = '0';
+  try {
+    msg.textContent = '위치 찾는 중...';
+    const c = await locate(region);
+    const cs = cells(c.x, c.y, +$('radius').value, +$('grid').value);
+    const total = cs.length * kws.length, seen = new Set(), phones = new Set(), kept = [], dropped = [];
+    let step = 0;
+    for (const kw of kws) for (const rect of cs) {
+      step++; fillBar.style.width = (step / total * 100) + '%';
+      msg.textContent = `'${kw}' 검색 중... (${step}/${total}) · 지금까지 ${kept.length}곳`;
+      for (let page = 1; page <= 3; page++) {
+        const d = await kakao('search/keyword.json', { query: kw, rect, x: c.x, y: c.y, page, size: 15, sort: 'distance' });
+        for (const p of d.documents) {
+          if (seen.has(p.id)) continue; seen.add(p.id);
+          const addr = p.road_address_name || p.address_name || '';
+          const row = {
+            name: p.place_name, category: (p.category_name || '').split(' > ').pop(), categoryFull: p.category_name,
+            phone: p.phone, road: p.road_address_name, jibun: p.address_name, kakao: p.place_url,
+            naver: 'https://map.naver.com/p/search/' + encodeURIComponent((p.place_name + ' ' + addr.split(' ').slice(0, 3).join(' ')).trim()),
+            distance: p.distance ? +p.distance : null, keyword: kw, region, collected: today()
+          };
+          let why = reason(p, o);
+          if (!why && row.phone && phones.has(row.phone)) why = '전화번호 중복';
+          if (why) { row.reason = why; dropped.push(row); } else { phones.add(row.phone); kept.push(row); }
+        }
+        if (d.meta.is_end || !d.documents.length) break;
+        await sleep(120);
+      }
+    }
+    kept.sort((a, b) => (a.distance ?? 1e9) - (b.distance ?? 1e9));
+    R = { kept, dropped, located: c.name, region }; pick = new Set();
+    msg.textContent = ''; render();
+  } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
+  finally { $('go').disabled = false; bar.style.display = 'none'; }
+}
+
+const rows = () => R.kept.filter(r => !pick.size || pick.has(r.category));
+
+function render() {
+  const list = rows(), cats = [...new Set(R.kept.map(r => r.category))].sort();
+  $('out').innerHTML = `
+    <div class="sum"><div>📍 ${esc(R.located)} 주변 <b>${list.length}</b>곳 <span class="hint">(조건에 안 맞아 제외 ${R.dropped.length}곳)</span></div>
+    <button class="dl" id="xl" ${list.length ? '' : 'disabled'}>📥 엑셀 다운로드</button></div>
+    ${cats.length > 1 ? `<div class="hint">업종으로 더 걸러내기 (아무것도 안 고르면 전체)</div><div id="cats">${cats.map(c => `<button data-c="${esc(c)}" class="${pick.has(c) ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
+    ${list.length ? `<div class="scroll"><table><thead><tr><th>#</th><th>상호명</th><th>업종</th><th>전화번호</th><th>도로명주소</th><th>거리</th><th>영업시간</th></tr></thead><tbody>
+    ${list.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td><span class="tag">${esc(r.category)}</span></td><td class="ph">${esc(r.phone)}</td><td>${esc(r.road || r.jibun)}</td><td class="ph">${r.distance != null ? esc(r.distance) + 'm' : ''}</td><td class="ph"><a href="${esc(r.naver)}" target="_blank" rel="noopener">네이버 확인</a></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">조건에 맞는 매장이 없습니다. 반경을 넓히거나 필터를 풀어 보세요.</div>'}
+    <details><summary>제외된 매장 보기 (${R.dropped.length}곳)</summary><div class="scroll" style="max-height:320px"><table><thead><tr><th>상호명</th><th>업종</th><th>제외 사유</th></tr></thead><tbody>
+    ${R.dropped.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.categoryFull)}</td><td>${esc(r.reason)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  const xl = $('xl'); if (xl) xl.onclick = excel;
+  $('out').querySelectorAll('#cats button').forEach(b => b.onclick = () => { const c = b.dataset.c; pick.has(c) ? pick.delete(c) : pick.add(c); render(); });
+}
+
+async function excel() {
+  const list = rows(), cols = lines('cols'), fs = cols.map(fieldOf);
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('TM리스트', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const border = { top: { style: 'thin', color: { argb: 'FFD0D7DE' } }, left: { style: 'thin', color: { argb: 'FFD0D7DE' } }, bottom: { style: 'thin', color: { argb: 'FFD0D7DE' } }, right: { style: 'thin', color: { argb: 'FFD0D7DE' } } };
+  const head = ws.addRow(cols);
+  head.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } }; c.alignment = { horizontal: 'center' }; c.border = border; });
+  list.forEach((r, i) => {
+    const row = ws.addRow(fs.map(f => f === 'no' ? i + 1 : f ? (r[f] ?? '') : ''));
+    row.eachCell({ includeEmpty: true }, (c, ci) => {
+      c.border = border; const f = fs[ci - 1];
+      if ((f === 'naver' || f === 'kakao') && c.value) { c.value = { text: '열기', hyperlink: String(c.value) }; c.font = { color: { argb: 'FF0563C1' }, underline: true }; }
+    });
+  });
+  const W = { name: 26, category: 14, phone: 16, road: 40, jibun: 36, naver: 10, kakao: 10, no: 6 };
+  cols.forEach((c, i) => ws.getColumn(i + 1).width = W[fs[i]] || Math.max(10, c.length * 2 + 2));
+  if (list.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  cols.forEach((c, i) => {
+    if (['통화결과', '결과', '진행상태', '상태'].includes(c.replace(/\s/g, '')))
+      for (let r = 2; r <= list.length + 501; r++) ws.getCell(r, i + 1).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + RESULTS.join(',') + '"'] };
+  });
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `TM_${R.region.replace(/\s+/g, '_')}_${today().replace(/-/g, '')}_${list.length}건.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+fill(load('tmdb'));
+$('cols').addEventListener('input', colHint);
+$('go').onclick = run;
+$('region').addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+$('save').onclick = () => { store('tmdb', { key: $('key').value.trim(), cols: lines('cols'), kws: lines('kws'), frs: lines('frs') }); $('saved').textContent = '저장했습니다. 다음에 열 때 그대로 불러옵니다.'; };
+$('reset').onclick = () => { const k = $('key').value; fill({ key: k }); $('saved').textContent = '열·키워드·프랜차이즈를 기본값으로 되돌렸습니다. (저장을 눌러야 유지됩니다)'; };
+}
+</script>
+</body>
+</html>
