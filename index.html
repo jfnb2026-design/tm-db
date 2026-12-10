@@ -23,6 +23,12 @@ textarea{font-size:14px;resize:vertical}
 @media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
 .checks{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0}
 .checks label{display:flex;gap:6px;align-items:center;margin:0;font-weight:400}
+.types{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:14px}
+.types .th{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500}
+.types .th span{display:flex;gap:6px}
+.types .th button{min-height:30px;padding:2px 10px;font-size:12px;font-weight:500;background:#eef2f6}
+#types{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px 12px;margin-top:8px}
+#types label{display:flex;gap:6px;align-items:center;margin:0;font-weight:400}
 button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:12px 16px;cursor:pointer;min-height:44px}
 .go{background:var(--pri);color:#fff;width:100%;font-size:17px}.go:disabled{opacity:.5;cursor:wait}
 .dl{background:var(--acc);color:#16202c}
@@ -56,11 +62,15 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:500;font-size:14px;pa
       <div><label for="radius">반경</label><select id="radius"><option value="500">500m</option><option value="1000" selected>1km</option><option value="1500">1.5km</option><option value="2000">2km</option><option value="3000">3km</option><option value="5000">5km</option></select></div>
       <div><label for="grid">수집 강도</label><select id="grid"><option value="1">빠르게</option><option value="2" selected>보통</option><option value="3">많이</option><option value="4">최대</option></select></div>
     </div>
+    <div class="types">
+      <div class="th">업종 선택 <span><button type="button" class="ghost" id="tall">전체</button><button type="button" class="ghost" id="tnone">해제</button></span></div>
+      <div id="types"></div>
+      <p class="hint">체크한 업종만 검색합니다. 체크 안 한 업종(예: 이자카야·혼술바)은 결과에서도 빠집니다. 편의점은 항상 제외됩니다.</p>
+    </div>
     <div class="checks">
       <label><input type="checkbox" id="night" checked>야간 업종만</label>
       <label><input type="checkbox" id="chicken" checked>치킨집 제외</label>
       <label><input type="checkbox" id="fran" checked>대형 프랜차이즈 제외</label>
-      <label><input type="checkbox" id="branch" checked>'OO점' 지점명 제외</label>
       <label><input type="checkbox" id="phone" checked>전화번호 있는 곳만</label>
     </div>
     <button class="go" id="go">🔎 DB 뽑기</button>
@@ -77,7 +87,6 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:500;font-size:14px;pa
   <label for="cols">엑셀 열 구성 (구글시트 1행 순서대로, 한 줄에 하나)</label>
   <textarea id="cols" rows="12"></textarea>
   <p class="hint" id="colhint"></p>
-  <details><summary>검색 업종 키워드</summary><textarea id="kws" rows="10"></textarea></details>
   <details><summary>제외할 프랜차이즈</summary><textarea id="frs" rows="10"></textarea></details>
   <div style="display:flex;gap:8px;margin-top:12px"><button class="ghost" id="save" style="flex:1">설정 저장</button><button class="ghost" id="reset">기본값</button></div>
   <p class="hint" id="saved"></p>
@@ -91,8 +100,22 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// 업종: 검색 키워드(kw), 체크 해제 시 결과에서 빼는 기준(cat: 카카오 업종명, name: 상호명)
+const TYPES = [
+  { id: 'pub', label: '술집·호프', kw: ['술집','호프','요리주점'], on: true },
+  { id: 'pocha', label: '포장마차', kw: ['포장마차'], cat: ['포장마차'], name: ['포차'], on: true },
+  { id: 'izakaya', label: '이자카야', kw: ['이자카야'], cat: ['일본식주점'], name: ['이자카야','이자까야','야키토리','오사카'], on: false },
+  { id: 'honsul', label: '혼술바', kw: ['혼술바'], name: ['혼술'], on: false },
+  { id: 'wine', label: '와인바', kw: ['와인바'], cat: ['와인'], on: true },
+  { id: 'cocktail', label: '칵테일바', kw: ['칵테일바'], cat: ['칵테일'], on: true },
+  { id: 'gopchang', label: '곱창·막창', kw: ['곱창','막창'], cat: ['곱창','막창'], on: true },
+  { id: 'jokbal', label: '족발·보쌈', kw: ['족발','보쌈'], cat: ['족발','보쌈'], on: true },
+  { id: 'haejang', label: '해장국·감자탕', kw: ['해장국','감자탕'], cat: ['해장국','감자탕'], on: true },
+  { id: 'hoe', label: '횟집', kw: ['횟집'], cat: ['회'], on: true },
+  { id: 'karaoke', label: '노래방', kw: ['노래방'], cat: ['노래방','노래연습장'], on: true }
+];
+const CONV = { cat: ['편의점'], name: ['편의점','GS25','지에스25','CU ','씨유','세븐일레븐','이마트24','미니스톱','패밀리마트','emart24'] };
 const D = {
-  kws: ['술집','호프','포장마차','이자카야','요리주점','와인바','칵테일바','곱창','막창','족발','보쌈','해장국','감자탕','횟집','노래방'],
   cols: ['No','수집일','지역','상호명','업종','전화번호','도로명주소','지번주소','네이버지도','카카오맵','통화일','통화결과','담당자','관심도','다음연락일','메모'],
   frs: ['역전할머니맥주','역전할머니','한신포차','투다리','봉구비어','생활맥주','인생술집','크라운호프','용용선생','이자카야하루','청년다방','맥주창고','펀비어킹','가르텐','포차천국','달빛포차','전주가맥','노랑통닭','금별맥주','칠성포차',
     '새마을식당','백종원','한신우동','역전우동','명륜진사갈비','하남돼지집','육쌈냉면','생고기제작소','곱창이야기','황소곱창','곱이곱이','가장맛있는족발','원할머니보쌈','장충동왕족발','족발야시장','오향족발','미쓰족발','놀부','신의주찹쌀순대','청진동해장국','양평해장국','이바돔','조마루','뼈대있는집','등촌샤브','김가네','김밥천국','홍콩반점','빽다방',
@@ -120,7 +143,9 @@ function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e)
 function fill(s) {
   s = s || {};
   $('key').value = s.key || ''; $('cols').value = (s.cols || D.cols).join('\n');
-  $('kws').value = (s.kws || D.kws).join('\n'); $('frs').value = (s.frs || D.frs).join('\n');
+  const on = s.types || TYPES.filter(t => t.on).map(t => t.id);
+  $('types').innerHTML = TYPES.map(t => `<label><input type="checkbox" value="${t.id}"${on.includes(t.id) ? ' checked' : ''}>${t.label}</label>`).join('');
+  $('frs').value = (s.frs || D.frs).join('\n');
   colHint();
 }
 function colHint() { const f = lines('cols').filter(fieldOf); $('colhint').textContent = '자동으로 채워지는 열: ' + (f.join(', ') || '없음'); }
@@ -163,11 +188,13 @@ function reason(d, o) {
   if (o.phone && !d.phone) return '전화번호 없음';
   if (o.chicken && CHICKEN.some(w => name.includes(w) || cat.includes(w))) return '치킨';
   if (o.fran) for (const b of o.frs) if (b && low.includes(norm(b))) return `프랜차이즈(${b})`;
-  if (o.branch && name.trim().includes(' ') && /\S+(점|본점|호점)$/.test(name.trim())) return '지점명 포함(체인 의심)';
+  if (CONV.cat.some(w => cat.includes(w)) || CONV.name.some(w => (name + ' ').includes(w))) return '편의점';
+  for (const t of o.off) if ((t.cat || []).some(w => cat.includes(w)) || (t.name || []).some(w => name.includes(w))) return `선택 안 한 업종(${t.label})`;
   if (o.night && !NIGHT.some(w => cat.includes(w))) return '야간 업종 아님';
   return null;
 }
 
+const checkedTypes = () => [...document.querySelectorAll('#types input:checked')].map(i => i.value);
 let R = null, pick = new Set();
 
 async function run() {
@@ -175,8 +202,11 @@ async function run() {
   msg.className = '';
   if (!$('key').value.trim()) { msg.className = 'err'; msg.textContent = '오른쪽 설정에 카카오 REST API 키를 먼저 넣어 주세요.'; $('key').focus(); return; }
   if (!region) { msg.className = 'err'; msg.textContent = '타겟 지역을 입력해 주세요.'; $('region').focus(); return; }
-  const o = { night: $('night').checked, chicken: $('chicken').checked, fran: $('fran').checked, branch: $('branch').checked, phone: $('phone').checked, frs: lines('frs') };
-  const kws = lines('kws');
+  const o = { night: $('night').checked, chicken: $('chicken').checked, fran: $('fran').checked, phone: $('phone').checked, frs: lines('frs') };
+  const sel = checkedTypes();
+  if (!sel.length) { msg.className = 'err'; msg.textContent = '업종을 하나 이상 선택해 주세요.'; return; }
+  o.off = TYPES.filter(t => !sel.includes(t.id));
+  const kws = [...new Set(TYPES.filter(t => sel.includes(t.id)).flatMap(t => t.kw))];
   $('go').disabled = true; bar.style.display = 'block'; fillBar.style.width = '0';
   try {
     msg.textContent = '위치 찾는 중...';
@@ -260,9 +290,11 @@ async function excel() {
 fill(load('tmdb'));
 $('cols').addEventListener('input', colHint);
 $('go').onclick = run;
+$('tall').onclick = () => document.querySelectorAll('#types input').forEach(i => i.checked = true);
+$('tnone').onclick = () => document.querySelectorAll('#types input').forEach(i => i.checked = false);
 $('region').addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
-$('save').onclick = () => { store('tmdb', { key: $('key').value.trim(), cols: lines('cols'), kws: lines('kws'), frs: lines('frs') }); $('saved').textContent = '저장했습니다. 다음에 열 때 그대로 불러옵니다.'; };
-$('reset').onclick = () => { const k = $('key').value; fill({ key: k }); $('saved').textContent = '열·키워드·프랜차이즈를 기본값으로 되돌렸습니다. (저장을 눌러야 유지됩니다)'; };
+$('save').onclick = () => { store('tmdb', { key: $('key').value.trim(), cols: lines('cols'), types: checkedTypes(), frs: lines('frs') }); $('saved').textContent = '저장했습니다. 다음에 열 때 그대로 불러옵니다.'; };
+$('reset').onclick = () => { const k = $('key').value; fill({ key: k }); $('saved').textContent = '열·업종·프랜차이즈를 기본값으로 되돌렸습니다. (저장을 눌러야 유지됩니다)'; };
 }
 </script>
 </body>
